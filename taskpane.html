@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check this email</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  :root {
+    --ink: #1f2328; --muted: #5a6270; --line: #e3e6ea; --bg: #ffffff; --soft: #f5f7f9;
+    --brand: #0b3d6e;
+    --danger: #b42318; --danger-bg: #fef3f2; --danger-line: #f4c7c3;
+    --warn: #9a5b00; --warn-bg: #fff8eb; --warn-line: #f6dca6;
+    --ok: #1a7f37; --ok-bg: #effaf2; --ok-line: #b7e4c4;
+    --info: #3b5b7a; --info-bg: #f2f6fa; --info-line: #d3dfeb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; font-size: 14px; line-height: 1.45; color: var(--ink); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--brand); color: #fff; }
+  header svg { flex: none; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header p { margin: 0; font-size: 12px; opacity: .85; }
+  main { padding: 14px 16px 8px; }
+  #demo { background: var(--soft); border: 1px dashed #c3c9d1; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
+  #demo label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  #demo select { width: 100%; padding: 6px 8px; font: inherit; border: 1px solid #c3c9d1; border-radius: 6px; background: #fff; }
+  #preview { margin-top: 8px; font-size: 12px; color: var(--muted); }
+  #preview b { color: var(--ink); font-weight: 600; }
+  #status { color: var(--muted); padding: 8px 0; }
+  .verdict { display: flex; gap: 12px; align-items: flex-start; border-radius: 10px; padding: 12px 14px; border: 1px solid; }
+  .verdict h2 { margin: 0 0 2px; font-size: 17px; }
+  .verdict p { margin: 0; }
+  .verdict .v-icon { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 18px; }
+  .danger { background: var(--danger-bg); border-color: var(--danger-line); } .danger .v-icon { background: var(--danger); } .danger h2 { color: var(--danger); }
+  .caution { background: var(--warn-bg); border-color: var(--warn-line); } .caution .v-icon { background: var(--warn); } .caution h2 { color: var(--warn); }
+  .ok { background: var(--ok-bg); border-color: var(--ok-line); } .ok .v-icon { background: var(--ok); } .ok h2 { color: var(--ok); }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 8px; }
+  ul.flags { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  ul.flags li { border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 9px 11px; }
+  ul.flags li.high { border-left-color: var(--danger); }
+  ul.flags li.med { border-left-color: var(--warn); }
+  ul.flags li.low { border-left-color: var(--info); background: var(--info-bg); }
+  .f-title { font-weight: 600; display: flex; gap: 6px; align-items: baseline; }
+  .f-tag { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 10px; white-space: nowrap; }
+  li.high .f-tag { background: var(--danger-bg); color: var(--danger); }
+  li.med .f-tag { background: var(--warn-bg); color: var(--warn); }
+  li.low .f-tag { background: #fff; color: var(--info); }
+  .f-why { margin: 3px 0 0; color: var(--muted); }
+  .f-ev { margin-top: 6px; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; background: var(--soft); border-radius: 5px; padding: 4px 7px; word-break: break-all; }
+  ol.todo { margin: 0; padding-left: 20px; } ol.todo li { margin-bottom: 5px; }
+  details { margin-top: 16px; color: var(--muted); font-size: 12px; }
+  details ul { margin: 6px 0 0; padding-left: 18px; }
+  .none { color: var(--muted); font-style: italic; }
+  #ai { margin-top: 4px; background: var(--soft); border-radius: 8px; padding: 10px 12px; }
+  footer { padding: 10px 16px 16px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); margin-top: 16px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Zm-1.2 14.2-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4-6 6Z"/></svg>
+  <div><h1>Check this email</h1><p id="org-line">Cyber Coach</p></div>
+</header>
+
+<main>
+  <div id="demo" hidden>
+    <label for="sample">Demo mode (you're not in Outlook). Pick a sample email:</label>
+    <select id="sample"></select>
+    <div id="preview"></div>
+  </div>
+
+  <div id="status" role="status">Checking this email…</div>
+
+  <section id="result" hidden aria-live="polite">
+    <div id="verdict" class="verdict">
+      <div class="v-icon" id="v-icon" aria-hidden="true"></div>
+      <div><h2 id="v-title"></h2><p id="v-sub"></p></div>
+    </div>
+
+    <h3>What we noticed</h3>
+    <ul class="flags" id="flags"></ul>
+
+    <div id="ai-wrap" hidden>
+      <h3>Coach's explanation</h3>
+      <div id="ai"></div>
+    </div>
+
+    <h3>What to do</h3>
+    <ol class="todo" id="todo"></ol>
+
+    <details>
+      <summary>What this check looked at</summary>
+      <ul id="checked"></ul>
+    </details>
+  </section>
+</main>
+
+<footer id="footer"></footer>
+
+<script>
+/* =====================================================================
+   CONFIG: edit these for your district
+   ===================================================================== */
+const CONFIG = {
+  orgName: "FCPS",
+  // Your own email domains. Mail from these counts as internal.
+  trustedDomains: ["fcps.edu"],
+  // Services staff legitimately sign in to. Sign-in links to these aren't flagged.
+  knownServiceDomains: [
+    "schoology.com", "powerschool.com", "clever.com", "microsoft.com", "microsoftonline.com",
+    "office.com", "office365.com", "sharepoint.com", "live.com", "google.com", "zoom.us"
+  ],
+  // What staff should do to report. Shown as written (HTML allowed).
+  reportInstruction: "Click <b>Report</b> (or <b>Report phishing</b>) in the Outlook ribbon. That sends it to the Office of Cybersecurity.",
+  helpContact: "the IT Service Desk",
+  // Optional: an FCPS-approved, server-side endpoint that returns {"explanation": "..."}.
+  // Leave blank to keep everything inside this panel. Nothing leaves Outlook when blank.
+  aiEndpoint: ""
+};
+
+/* =====================================================================
+   Helpers
+   ===================================================================== */
+const SHORTENERS = ["bit.ly","tinyurl.com","t.co","rb.gy","ow.ly","is.gd","buff.ly","cutt.ly","shorturl.at","tiny.cc","rebrand.ly","t.ly"];
+const RISKY_ATTACH = /\.(html?|shtml|svg|zip|7z|rar|iso|img|vhd|exe|msi|js|vbs|scr|lnk|one|bat|cmd|ps1|hta|docm|xlsm|pptm)$/i;
+
+const lc = s => (s || "").toLowerCase();
+function extractEmail(s) { const m = (s || "").match(/[A-Z0-9._%+'-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i); return m ? m[0].toLowerCase() : ""; }
+function domainOf(email) { const e = extractEmail(email); return e ? e.split("@")[1] : ""; }
+function hostOf(url) { try { return new URL(url).hostname.toLowerCase(); } catch { return ""; } }
+function isIP(host) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(host); }
+function baseDomain(host) { if (!host || isIP(host)) return host || ""; return host.split(".").slice(-2).join("."); }
+function inList(host, list) { host = lc(host); return !!host && list.some(d => host === d || host.endsWith("." + d)); }
+function lev(a, b) {
+  const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return d[m][n];
+}
+// Looks like one of our domains but isn't (fcps-edu-hr.com, fcpss.edu, fcps.edu.secure-login.net ...)
+function imitatesTrusted(host) {
+  host = lc(host);
+  if (!host || inList(host, CONFIG.trustedDomains)) return false;
+  const base = baseDomain(host);
+  return CONFIG.trustedDomains.some(t => {
+    const stem = t.split(".")[0];
+    return host.includes(t) || base.includes(stem) || lev(base, t) <= 2;
+  });
+}
+// Undo Microsoft Safe Links wrapping so we judge the real destination.
+function unwrap(href) {
+  try {
+    const u = new URL(href);
+    if (u.hostname.endsWith("safelinks.protection.outlook.com")) return u.searchParams.get("url") || href;
+  } catch {}
+  return href;
+}
+
+/* =====================================================================
+   The check
+   ===================================================================== */
+const LANGUAGE = [
+  { id: "urgent", w: 2, title: "Pressure to act fast",
+    why: "Scammers rush you so you don't stop to think. Real deadlines rarely come with threats.",
+    re: /\b(urgent(ly)?|immediately|right away|asap|within (24|48) hours|today only|final (notice|warning)|(account|mailbox|access) (will be|has been) (suspended|locked|disabled|deactivated|deleted)|action required|expires? (today|soon|tonight))\b/i },
+  { id: "cred", w: 3, title: "Asks you to sign in or confirm a password",
+    why: "FCPS will never ask you to verify your password or share a code through an email link.",
+    re: /\b(verify your (account|identity|email|mailbox)|confirm your (password|account|credentials|login)|re-?enter your|update your password|password (expires|expiration|will expire)|(mfa|verification|security|authentication) code|validate your (account|mailbox)|sign in to (view|access|continue))\b/i },
+  { id: "money", w: 3, title: "Involves money, payroll, or banking",
+    why: "Gift card, wire transfer, and direct-deposit change requests are the most common ways school staff lose money to scams.",
+    re: /\b(gift ?cards?|wire transfer|direct deposit|banking (info|information|details)|bank account|routing number|payroll (change|update)|change (my|the|your) (payroll|bank|deposit)|outstanding invoice|payment (overdue|pending|failed)|w-?2)\b/i },
+  { id: "secret", w: 2, title: "Asks for secrecy or a quick personal favor",
+    why: "\"Are you available?\" and \"keep this between us\" are classic openers for impersonating a principal or supervisor.",
+    re: /\b(are you available|quick favou?r|i'?m (in|stuck in) a meeting|can'?t talk|keep this (between us|confidential|quiet)|don'?t tell|reply with your (cell|phone|mobile|number)|text me at)\b/i }
+];
+
+function analyze(msg) {
+  const flags = [], checked = [], seen = new Set();
+  const add = (id, w, title, why, ev) => { if (seen.has(id)) return; seen.add(id); flags.push({ w, title, why, ev }); };
+
+  // 1. Sender
+  const fromEmail = extractEmail(msg.fromEmail), fromDomain = domainOf(fromEmail);
+  const external = !inList(fromDomain, CONFIG.trustedDomains);
+  checked.push("Who sent it: " + (fromEmail || "unknown"));
+  if (imitatesTrusted(fromDomain)) {
+    add("lookalike-from", 4, `Sender's address imitates an ${CONFIG.orgName} address`,
+      `Scammers register look-alike addresses so a quick glance looks official. Real ${CONFIG.orgName} mail comes from @${CONFIG.trustedDomains[0]}.`,
+      "Sent from " + fromEmail);
+  } else if (external) {
+    const official = /\b(fcps|payroll|human resources|hr|superintendent|principal|help ?desk|service desk|it (support|department|team)|technology|benefits|office of|administrator|admin)\b/i;
+    if (official.test(msg.fromName || "")) {
+      add("name-spoof", 3, "Outside sender using an official-sounding name",
+        "The display name looks like it's from inside the district, but the actual address is not. Anyone can type any name.",
+        `Name shows "${msg.fromName}" · address is ${fromEmail}`);
+    } else {
+      add("external", 1, `From outside ${CONFIG.orgName}`,
+        "Not a problem on its own. Just be more careful with links, attachments, and requests.",
+        fromEmail);
+    }
+  }
+
+  // 2. Reply-To
+  const replyTo = extractEmail(msg.replyTo);
+  if (replyTo && baseDomain(domainOf(replyTo)) !== baseDomain(fromDomain)) {
+    add("replyto", 3, "Your reply would go to a different address",
+      "If you hit Reply, your answer goes somewhere other than the sender shown. That's a common trick to hijack a conversation.",
+      "Reply-To: " + replyTo);
+  }
+
+  // 3. Sender verification (headers)
+  if (msg.headers) {
+    checked.push("Sender verification (SPF, DKIM, DMARC)");
+    const fails = [];
+    for (const k of ["spf", "dkim", "dmarc"]) {
+      if (new RegExp(`\\b${k}=(fail|softfail|permerror)\\b`, "i").test(msg.headers)) fails.push(k.toUpperCase());
+    }
+    if (fails.length) add("auth", 4, "The sender's address failed verification",
+      "Email systems check whether a message really came from the domain it claims. This one didn't pass, so the sender may be faked.",
+      fails.join(", ") + " failed");
+  }
+
+  // 4. Links
+  const doc = new DOMParser().parseFromString(msg.html || "", "text/html");
+  const text = ((doc.body && doc.body.textContent) || msg.text || "").replace(/\s+/g, " ").trim();
+  const anchors = [...doc.querySelectorAll("a[href]")];
+  checked.push(`${anchors.length} link${anchors.length === 1 ? "" : "s"}`);
+  for (const a of anchors) {
+    const href = unwrap((a.getAttribute("href") || "").trim());
+    if (!/^https?:/i.test(href)) continue;
+    const host = hostOf(href); if (!host) continue;
+    const shown = (a.textContent || "").trim();
+    const m = shown.match(/(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})/i);
+    if (m && baseDomain(lc(m[1])) !== baseDomain(host))
+      add("link-mismatch", 4, "A link goes somewhere different than it says",
+        "The text you see isn't where the link actually goes. Hover over links before clicking.",
+        `Shows "${shown}" · opens ${host}`);
+    if (imitatesTrusted(host))
+      add("link-lookalike", 4, `A link points to a fake ${CONFIG.orgName}-looking site`,
+        `The web address is made to look like ${CONFIG.trustedDomains[0]} but belongs to someone else.`, host);
+    if (isIP(host))
+      add("link-ip", 3, "A link uses a raw number address", "Legitimate sites use names, not strings of numbers.", host);
+    if (SHORTENERS.includes(baseDomain(host)))
+      add("link-short", 2, "A link is hidden behind a shortener",
+        "Short links hide the real destination, so you can't tell where you'll land.", host);
+    const known = inList(host, CONFIG.trustedDomains) || inList(host, CONFIG.knownServiceDomains);
+    if (!known && /(log-?in|sign-?in|verify|password|account|auth|sso|credential|mfa|wp-admin)/i.test(href))
+      add("link-cred", 3, `A link leads to a sign-in page outside ${CONFIG.orgName}`,
+        "Fake sign-in pages steal your password. Go to sites by typing the address or using your bookmarks instead.", host);
+  }
+
+  // 5. Attachments
+  const atts = msg.attachments || [];
+  checked.push(`${atts.length} attachment${atts.length === 1 ? "" : "s"}`);
+  const risky = atts.filter(n => RISKY_ATTACH.test(n));
+  if (risky.length) add("attach", 3, "Risky attachment type",
+    "Web pages (.html), archives (.zip), and some file types are often used to deliver fake sign-in pages or malware. Don't open unless you were expecting it.",
+    risky.join(", "));
+
+  // 6. Language
+  checked.push("Wording in the subject and message");
+  const fullText = (msg.subject || "") + " " + text;
+  for (const p of LANGUAGE) {
+    const hit = fullText.match(p.re);
+    if (hit) add("lang-" + p.id, p.w, p.title, p.why, `"${hit[0]}"`);
+  }
+
+  flags.sort((a, b) => b.w - a.w);
+  const score = flags.reduce((s, f) => s + f.w, 0);
+  const level = (flags.some(f => f.w >= 4) || score >= 6) ? "danger" : score >= 3 ? "caution" : "ok";
+  return { level, score, flags, checked, text, fromDomain };
+}
+
+/* =====================================================================
+   Rendering
+   ===================================================================== */
+const VERDICTS = {
+  danger:  { icon: "!", title: "This looks like phishing",
+             sub: "Don't click links, open attachments, or reply.",
+             todo: () => [CONFIG.reportInstruction, "Don't click links or open attachments, and don't reply.",
+                          "Already clicked or entered your password? Contact " + CONFIG.helpContact + " right away. Acting quickly limits the damage."] },
+  caution: { icon: "?", title: "Be careful with this one",
+             sub: "We found some warning signs. Check before you act.",
+             todo: () => ["If it asks for money, a password, or personal information, check with the person directly, using a phone number or address you already have (not one from this email).",
+                          "Don't click links you weren't expecting. Go to the site yourself instead.",
+                          "Still unsure? " + CONFIG.reportInstruction] },
+  ok:      { icon: "✓", title: "No common warning signs found",
+             sub: "That's a good sign, but not a guarantee.",
+             todo: () => ["If it unexpectedly asks for money, a password, or personal information, check with the sender another way first.",
+                          "Something still feel off? Trust that. " + CONFIG.reportInstruction] }
+};
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function render(result) {
+  const v = VERDICTS[result.level];
+  document.getElementById("verdict").className = "verdict " + result.level;
+  document.getElementById("v-icon").textContent = v.icon;
+  document.getElementById("v-title").textContent = v.title;
+  document.getElementById("v-sub").textContent = v.sub;
+
+  const ul = document.getElementById("flags"); ul.innerHTML = "";
+  if (!result.flags.length) ul.appendChild(el("li", "none", "Nothing stood out."));
+  for (const f of result.flags) {
+    const sev = f.w >= 4 ? "high" : f.w >= 2 ? "med" : "low";
+    const li = el("li", sev);
+    const t = el("div", "f-title"); t.appendChild(el("span", null, f.title));
+    t.appendChild(el("span", "f-tag", sev === "high" ? "Major" : sev === "med" ? "Warning" : "FYI"));
+    li.appendChild(t);
+    li.appendChild(el("p", "f-why", f.why));
+    if (f.ev) li.appendChild(el("div", "f-ev", f.ev));   // textContent only: email content is never rendered as HTML
+    ul.appendChild(li);
+  }
+
+  const ol = document.getElementById("todo"); ol.innerHTML = "";
+  for (const step of v.todo()) { const li = document.createElement("li"); li.innerHTML = step; ol.appendChild(li); } // CONFIG text only
+
+  const ch = document.getElementById("checked"); ch.innerHTML = "";
+  result.checked.forEach(c => ch.appendChild(el("li", null, c)));
+
+  document.getElementById("status").hidden = true;
+  document.getElementById("result").hidden = false;
+}
+
+async function aiExplain(msg, result) {
+  const wrap = document.getElementById("ai-wrap");
+  wrap.hidden = true;
+  if (!CONFIG.aiEndpoint) return;
+  try {
+    const r = await fetch(CONFIG.aiEndpoint, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        subject: msg.subject, fromName: msg.fromName, fromDomain: result.fromDomain,
+        text: result.text.slice(0, 4000), level: result.level, flags: result.flags.map(f => f.title)
+      })
+    });
+    const data = await r.json();
+    if (data && data.explanation) { document.getElementById("ai").textContent = data.explanation; wrap.hidden = false; }
+  } catch { /* the rule-based result already shown is enough */ }
+}
+
+async function check(msg) {
+  document.getElementById("result").hidden = true;
+  document.getElementById("status").hidden = false;
+  document.getElementById("status").textContent = "Checking this email…";
+  const result = analyze(msg);
+  render(result);
+  aiExplain(msg, result);
+}
+
+/* =====================================================================
+   Outlook
+   ===================================================================== */
+function officeGet(fn) {
+  return new Promise(res => {
+    try { fn(r => res(r.status === Office.AsyncResultStatus.Succeeded ? r.value : "")); }
+    catch { res(""); }
+  });
+}
+async function readCurrentItem() {
+  const item = Office.context.mailbox.item;
+  const html = await officeGet(cb => item.body.getAsync(Office.CoercionType.Html, cb));
+  let headers = "";
+  if (Office.context.requirements.isSetSupported("Mailbox", "1.8"))
+    headers = await officeGet(cb => item.getAllInternetHeadersAsync(cb));
+  const replyTo = (headers.match(/^reply-to:\s*(.+)$/im) || [])[1] || "";
+  return {
+    fromName: (item.from && item.from.displayName) || "",
+    fromEmail: (item.from && item.from.emailAddress) || "",
+    replyTo, subject: item.subject || "", html, headers,
+    attachments: (item.attachments || []).map(a => a.name)
+  };
+}
+async function runOutlook() {
+  if (!Office.context.mailbox.item) { document.getElementById("status").textContent = "Open an email to check it."; return; }
+  check(await readCurrentItem());
+}
+
+/* =====================================================================
+   Demo mode (opened in a normal browser)
+   ===================================================================== */
+const SAMPLES = [
+  { label: "Payroll asks you to confirm direct deposit",
+    fromName: "FCPS Payroll Department", fromEmail: "payroll@fcps-edu-hr.com", replyTo: "payroll.update.team@gmail.com",
+    subject: "Action Required: Confirm your direct deposit before Friday",
+    html: `<p>Dear Employee,</p><p>Due to a system upgrade, all staff must verify your account and confirm your direct deposit banking information within 24 hours or your next paycheck may be delayed.</p><p><a href="http://fcps-edu-hr.com/payroll/login.php">https://www.fcps.edu/payroll</a></p><p>Thank you,<br>FCPS Payroll</p>`,
+    attachments: [], headers: "Authentication-Results: spf=fail smtp.mailfrom=fcps-edu-hr.com; dkim=none; dmarc=fail action=none" },
+  { label: "\"Principal\" needs a quick favor",
+    fromName: "Dr. M. Reynolds", fromEmail: "dr.reynolds.office@gmail.com", replyTo: "",
+    subject: "Quick favor",
+    html: `<p>Are you available? I'm in a meeting and can't talk right now.</p><p>I need you to pick up some gift cards for staff appreciation this afternoon. Keep this between us, it's a surprise. Reply with your cell number and I'll text you the details.</p><p>Dr. Reynolds<br>Sent from my iPhone</p>`,
+    attachments: [], headers: "Authentication-Results: spf=pass smtp.mailfrom=gmail.com; dkim=pass; dmarc=pass" },
+  { label: "\"Schoology\" shared a document with you",
+    fromName: "Schoology", fromEmail: "no-reply@schoo1ogy-notify.com", replyTo: "",
+    subject: "A document has been shared with you: Q2 Grade Review",
+    html: `<p>Your department head shared <b>Q2 Grade Review</b> with you.</p><p>Sign in to view the file before it expires today.</p><p><a href="https://bit.ly/3xQzK9w">View document</a></p>`,
+    attachments: ["Q2_Grade_Review.html"], headers: "Authentication-Results: spf=softfail smtp.mailfrom=schoo1ogy-notify.com; dkim=none; dmarc=none" },
+  { label: "OCS weekly cybersecurity tip (real)",
+    fromName: "FCPS Office of Cybersecurity", fromEmail: "cybersecurity@fcps.edu", replyTo: "",
+    subject: "Cyber tip of the week: slow down on surprise requests",
+    html: `<p>Hi everyone,</p><p>This week's tip: when an email surprises you, pause before you act. Look at the sender's full address and hover over links before you click.</p><p><a href="https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.fcps.edu%2Fabout-fcps%2Fsafety-security%2Fcybersecurity&data=05">Read more on the FCPS website</a></p><p>Office of Cybersecurity</p>`,
+    attachments: [], headers: "Authentication-Results: spf=pass smtp.mailfrom=fcps.edu; dkim=pass; dmarc=pass action=none" }
+];
+function startDemo() {
+  const box = document.getElementById("demo"), sel = document.getElementById("sample"), prev = document.getElementById("preview");
+  box.hidden = false;
+  SAMPLES.forEach((s, i) => { const o = el("option", null, s.label); o.value = i; sel.appendChild(o); });
+  const show = () => {
+    const s = SAMPLES[sel.value]; prev.innerHTML = "";
+    const line = (k, v) => { const d = el("div"); d.appendChild(el("b", null, k + " ")); d.appendChild(document.createTextNode(v)); prev.appendChild(d); };
+    line("From:", `${s.fromName} <${s.fromEmail}>`); line("Subject:", s.subject);
+    if (s.attachments.length) line("Attachment:", s.attachments.join(", "));
+    check(s);
+  };
+  sel.addEventListener("change", show); show();
+}
+
+/* =====================================================================
+   Start
+   ===================================================================== */
+document.getElementById("org-line").textContent = CONFIG.orgName + " Cyber Coach";
+document.getElementById("footer").innerHTML =
+  "This tool looks for common warning signs. It can't catch every scam. <b>When in doubt, report it.</b> " +
+  "Checks run inside this panel" + (CONFIG.aiEndpoint ? " and an " + CONFIG.orgName + "-approved service." : "; the email isn't sent anywhere.");
+
+let booted = false;
+function boot(inOutlook) {
+  if (booted) return; booted = true;
+  if (inOutlook) {
+    runOutlook();
+    try { Office.context.mailbox.addHandlerAsync(Office.EventType.ItemChanged, () => runOutlook()); } catch {}
+  } else startDemo();
+}
+if (typeof Office !== "undefined" && Office.onReady) {
+  Office.onReady(info => boot(info && info.host === Office.HostType.Outlook));
+  setTimeout(() => boot(false), 5000);
+} else boot(false);
+</script>
+</body>
+</html>
