@@ -106,9 +106,25 @@ const CONFIG = {
   // Your own email domains. Mail from these counts as internal.
   trustedDomains: ["fcps.edu"],
   // Services staff legitimately sign in to. Sign-in links to these aren't flagged.
+  // Services staff legitimately use. Mail from these (when it passes verification) is treated like
+  // internal mail, and sign-in links to them aren't flagged.
   knownServiceDomains: [
     "schoology.com", "powerschool.com", "clever.com", "microsoft.com", "microsoftonline.com",
-    "office.com", "office365.com", "sharepoint.com", "live.com", "google.com", "zoom.us"
+    "office.com", "office365.com", "sharepoint.com", "sharepointonline.com", "live.com",
+    "google.com", "zoom.us",
+    // school-to-home messaging services that send on the district's behalf
+    "govdelivery.com", "parentsquare.com", "schoolmessenger.com", "blackboard.com",
+    "finalsite.com", "remind.com", "smore.com"
+  ],
+  // Legit domains that contain "fcps" but aren't yours (e.g. other districts). Never flagged as look-alikes.
+  allowedLookalikes: [],
+  // Click-tracking services used by newsletters. A link through these isn't treated as disguised.
+  trackingDomains: [
+    "list-manage.com", "mailchimp.com", "sendgrid.net", "mandrillapp.com", "mailgun.org", "hubspotlinks.com",
+    "hs-sites.com", "rs6.net", "constantcontact.com", "exacttarget.com", "createsend.com", "cmail19.com",
+    "cmail20.com", "e2ma.net", "mjt.lu", "sparkpostmail.com", "awstrack.me", "pardot.com", "mktoweb.com",
+    "eloqua.com", "mlsend.com", "klclick.com", "klclick1.com", "lnkd.in", "govdelivery.com", "parentsquare.com",
+    "schoolmessenger.com", "smore.com"
   ],
   // What staff should do to report. Shown as written (HTML allowed).
   reportInstruction: "Click <b>Report</b> (or <b>Report phishing</b>) in the Outlook ribbon. That sends it to the Office of Cybersecurity.",
@@ -131,22 +147,38 @@ function hostOf(url) { try { return new URL(url).hostname.toLowerCase(); } catch
 function isIP(host) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(host); }
 function baseDomain(host) { if (!host || isIP(host)) return host || ""; return host.split(".").slice(-2).join("."); }
 function inList(host, list) { host = lc(host); return !!host && list.some(d => host === d || host.endsWith("." + d)); }
-function lev(a, b) {
-  const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
-  for (let j = 1; j <= n; j++) d[0][j] = j;
-  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
-    d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
-  return d[m][n];
+// Undo common character swaps scammers use: rn→m, vv→w, 0→o, 1→l, 5→s, 3→e
+function normalizeGlyphs(s) { return s.replace(/rn/g, "m").replace(/vv/g, "w").replace(/0/g, "o").replace(/1/g, "l").replace(/5/g, "s").replace(/3/g, "e"); }
+function isAdjacentSwap(a, b) {
+  if (a.length !== b.length || a === b) return false;
+  const diff = [...a].map((c, i) => c !== b[i] ? i : -1).filter(i => i >= 0);
+  return diff.length === 2 && diff[1] === diff[0] + 1 && a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]];
 }
-// Looks like one of our domains but isn't (fcps-edu-hr.com, fcpss.edu, fcps.edu.secure-login.net ...)
+// Looks like one of our domains but isn't (fcps-edu-hr.com, fcpss.net, fpcs.edu, fcps.edu.secure-login.net ...).
+// Deliberately does NOT flag merely similar names (acps.edu, pwcs.edu), since those are real neighboring districts.
 function imitatesTrusted(host) {
   host = lc(host);
-  if (!host || inList(host, CONFIG.trustedDomains)) return false;
-  const base = baseDomain(host);
+  if (!host || inList(host, CONFIG.trustedDomains) || inList(host, CONFIG.allowedLookalikes)) return false;
+  const hostN = normalizeGlyphs(host), label = normalizeGlyphs(baseDomain(host)).split(".")[0];
   return CONFIG.trustedDomains.some(t => {
     const stem = t.split(".")[0];
-    return host.includes(t) || base.includes(stem) || lev(base, t) <= 2;
+    return hostN.includes(t) || label.includes(stem) || (stem.length >= 4 && [...Array(Math.max(0, label.length - stem.length + 1)).keys()].some(i => isAdjacentSwap(label.substr(i, stem.length), stem)));
   });
+}
+function headerValues(headers, name) {
+  const unfolded = (headers || "").replace(/\r?\n[ \t]+/g, " ");
+  return [...unfolded.matchAll(new RegExp("^" + name + ":\\s*(.*)$", "gim"))].map(m => m[1]);
+}
+// Reads the Authentication-Results header that your own mail server added (the topmost one).
+function senderAuth(headers) {
+  const ar = lc(headerValues(headers, "Authentication-Results")[0] || "");
+  if (!ar) return "unknown";
+  const r = k => (ar.match(new RegExp("\\b" + k + "=(\\w+)")) || [])[1] || "";
+  const dmarc = r("dmarc"), comp = r("compauth"), spf = r("spf"), dkim = r("dkim");
+  if (dmarc === "fail" || comp === "fail") return "fail";
+  if (dmarc === "pass" || comp === "pass") return "pass";
+  if (/fail/.test(spf) && dkim !== "pass") return "weak";
+  return "unknown";
 }
 // Undo Microsoft Safe Links wrapping so we judge the real destination.
 function unwrap(href) {
@@ -177,97 +209,110 @@ const LANGUAGE = [
 
 function analyze(msg) {
   const flags = [], checked = [], seen = new Set();
-  const add = (id, w, title, why, ev) => { if (seen.has(id)) return; seen.add(id); flags.push({ w, title, why, ev }); };
+  const add = (id, w, title, why, ev) => { if (seen.has(id)) return; seen.add(id); flags.push({ id, w, title, why, ev }); };
 
-  // 1. Sender
-  const fromEmail = extractEmail(msg.fromEmail), fromDomain = domainOf(fromEmail);
-  const external = !inList(fromDomain, CONFIG.trustedDomains);
+  // 1. Sender + verification
+  const fromEmail = extractEmail(msg.fromEmail), fromDomain = domainOf(fromEmail), fromBase = baseDomain(fromDomain);
+  const internal = inList(fromDomain, CONFIG.trustedDomains);
+  const service = inList(fromDomain, CONFIG.knownServiceDomains);
+  const auth = msg.headers ? senderAuth(msg.headers) : "unknown";
   checked.push("Who sent it: " + (fromEmail || "unknown"));
+  if (msg.headers) checked.push("Sender verification: " + ({ pass: "passed", fail: "failed", weak: "partly failed", unknown: "no result" })[auth]);
+
+  if (auth === "fail") add("auth", 4, "The sender's address failed verification",
+    "Email systems check whether a message really came from the domain it claims. This one didn't pass, so the sender may be faked.",
+    "DMARC / composite authentication failed");
+  else if (auth === "weak" && !internal) add("auth-weak", 2, "The sender couldn't be fully verified",
+    "Some of the checks that confirm where an email came from didn't pass. That's common for small senders, but worth noting.",
+    "SPF failed, no DKIM signature");
+
+  // Trusted sender = our own domain or a known service, and it didn't fail verification.
+  const trustedSender = (internal || service) && auth !== "fail";
+
   if (imitatesTrusted(fromDomain)) {
     add("lookalike-from", 4, `Sender's address imitates an ${CONFIG.orgName} address`,
       `Scammers register look-alike addresses so a quick glance looks official. Real ${CONFIG.orgName} mail comes from @${CONFIG.trustedDomains[0]}.`,
       "Sent from " + fromEmail);
-  } else if (external) {
-    const official = /\b(fcps|payroll|human resources|hr|superintendent|principal|help ?desk|service desk|it (support|department|team)|technology|benefits|office of|administrator|admin)\b/i;
-    if (official.test(msg.fromName || "")) {
-      add("name-spoof", 3, "Outside sender using an official-sounding name",
-        "The display name looks like it's from inside the district, but the actual address is not. Anyone can type any name.",
-        `Name shows "${msg.fromName}" · address is ${fromEmail}`);
-    } else {
-      add("external", 1, `From outside ${CONFIG.orgName}`,
-        "Not a problem on its own. Just be more careful with links, attachments, and requests.",
-        fromEmail);
-    }
+  } else if (!internal && !service) {
+    const districtName = /\b(fcps|fairfax county)\b/i, roleName = /\b(payroll|human resources|superintendent|principal|help ?desk|service desk|it (support|department|team)|benefits office|system administrator)\b/i;
+    if (districtName.test(msg.fromName || "")) add("name-spoof", 3, `Outside sender using the ${CONFIG.orgName} name`,
+      "The display name says it's from the district, but the actual address isn't a district address. Anyone can type any name.",
+      `Name shows "${msg.fromName}" · address is ${fromEmail}`);
+    else if (roleName.test(msg.fromName || "")) add("name-role", 2, "Outside sender using an official-sounding title",
+      "The display name sounds like a school or district office, but the address is from outside. Anyone can type any name.",
+      `Name shows "${msg.fromName}" · address is ${fromEmail}`);
+    else add("external", 1, `From outside ${CONFIG.orgName}`,
+      "Not a problem on its own. Just be more careful with links, attachments, and requests.", fromEmail);
   }
 
   // 2. Reply-To
-  const replyTo = extractEmail(msg.replyTo);
-  if (replyTo && baseDomain(domainOf(replyTo)) !== baseDomain(fromDomain)) {
-    add("replyto", 3, "Your reply would go to a different address",
-      "If you hit Reply, your answer goes somewhere other than the sender shown. That's a common trick to hijack a conversation.",
+  const replyTo = extractEmail(msg.replyTo), rtDomain = domainOf(replyTo);
+  if (replyTo && baseDomain(rtDomain) !== fromBase && !inList(rtDomain, CONFIG.trustedDomains) && !trustedSender) {
+    add("replyto", 2, "Your reply would go to a different address",
+      "If you hit Reply, your answer goes somewhere other than the sender shown. Scammers use this to take over a conversation.",
       "Reply-To: " + replyTo);
   }
 
-  // 3. Sender verification (headers)
-  if (msg.headers) {
-    checked.push("Sender verification (SPF, DKIM, DMARC)");
-    const fails = [];
-    for (const k of ["spf", "dkim", "dmarc"]) {
-      if (new RegExp(`\\b${k}=(fail|softfail|permerror)\\b`, "i").test(msg.headers)) fails.push(k.toUpperCase());
-    }
-    if (fails.length) add("auth", 4, "The sender's address failed verification",
-      "Email systems check whether a message really came from the domain it claims. This one didn't pass, so the sender may be faked.",
-      fails.join(", ") + " failed");
-  }
-
-  // 4. Links
+  // 3. Links
   const doc = new DOMParser().parseFromString(msg.html || "", "text/html");
   const text = ((doc.body && doc.body.textContent) || msg.text || "").replace(/\s+/g, " ").trim();
   const anchors = [...doc.querySelectorAll("a[href]")];
   checked.push(`${anchors.length} link${anchors.length === 1 ? "" : "s"}`);
+  const official = h => inList(h, CONFIG.trustedDomains) || inList(h, CONFIG.knownServiceDomains);
   for (const a of anchors) {
     const href = unwrap((a.getAttribute("href") || "").trim());
     if (!/^https?:/i.test(href)) continue;
-    const host = hostOf(href); if (!host) continue;
+    let u; try { u = new URL(href); } catch { continue; }
+    const host = u.hostname.toLowerCase(), base = baseDomain(host);
+    const tracker = inList(host, CONFIG.trackingDomains);
     const shown = (a.textContent || "").trim();
     const m = shown.match(/(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})/i);
-    if (m && baseDomain(lc(m[1])) !== baseDomain(host))
-      add("link-mismatch", 4, "A link goes somewhere different than it says",
-        "The text you see isn't where the link actually goes. Hover over links before clicking.",
-        `Shows "${shown}" · opens ${host}`);
+    if (m && baseDomain(lc(m[1])) !== base && !tracker) {
+      const shownHost = lc(m[1]);
+      if (official(shownHost) && !official(host))
+        add("link-mismatch", 4, "A link pretends to go to an official site",
+          `The link text shows ${shownHost}, but it actually opens a different site. Hover over links before clicking.`,
+          `Shows "${shown}" · opens ${host}`);
+      else if (!trustedSender)
+        add("link-mismatch-minor", 2, "A link goes somewhere different than it says",
+          "The text you see isn't where the link actually goes. Sometimes that's just tracking, but hover before you click.",
+          `Shows "${shown}" · opens ${host}`);
+    }
     if (imitatesTrusted(host))
       add("link-lookalike", 4, `A link points to a fake ${CONFIG.orgName}-looking site`,
         `The web address is made to look like ${CONFIG.trustedDomains[0]} but belongs to someone else.`, host);
     if (isIP(host))
       add("link-ip", 3, "A link uses a raw number address", "Legitimate sites use names, not strings of numbers.", host);
-    if (SHORTENERS.includes(baseDomain(host)))
+    if (SHORTENERS.includes(base) && !trustedSender)
       add("link-short", 2, "A link is hidden behind a shortener",
         "Short links hide the real destination, so you can't tell where you'll land.", host);
-    const known = inList(host, CONFIG.trustedDomains) || inList(host, CONFIG.knownServiceDomains);
-    if (!known && /(log-?in|sign-?in|verify|password|account|auth|sso|credential|mfa|wp-admin)/i.test(href))
+    const sameAsSender = base === fromBase && auth !== "fail" && !imitatesTrusted(fromDomain);
+    if (!official(host) && !tracker && !sameAsSender && /(log-?in|sign-?in|signon|verify|password|passwd|\/auth|sso|credential|mfa|wp-admin|owa)/i.test(u.pathname))
       add("link-cred", 3, `A link leads to a sign-in page outside ${CONFIG.orgName}`,
         "Fake sign-in pages steal your password. Go to sites by typing the address or using your bookmarks instead.", host);
   }
 
-  // 5. Attachments
+  // 4. Attachments
   const atts = msg.attachments || [];
   checked.push(`${atts.length} attachment${atts.length === 1 ? "" : "s"}`);
   const risky = atts.filter(n => RISKY_ATTACH.test(n));
-  if (risky.length) add("attach", 3, "Risky attachment type",
+  if (risky.length) add("attach", trustedSender ? 1 : 3, "Risky attachment type",
     "Web pages (.html), archives (.zip), and some file types are often used to deliver fake sign-in pages or malware. Don't open unless you were expecting it.",
     risky.join(", "));
 
-  // 6. Language
+  // 5. Wording (counts for much less from verified district or known-service senders)
   checked.push("Wording in the subject and message");
   const fullText = (msg.subject || "") + " " + text;
   for (const p of LANGUAGE) {
     const hit = fullText.match(p.re);
-    if (hit) add("lang-" + p.id, p.w, p.title, p.why, `"${hit[0]}"`);
+    if (hit) add("lang-" + p.id, trustedSender ? 1 : p.w, p.title, p.why, `"${hit[0]}"`);
   }
 
   flags.sort((a, b) => b.w - a.w);
   const score = flags.reduce((s, f) => s + f.w, 0);
-  const level = (flags.some(f => f.w >= 4) || score >= 6) ? "danger" : score >= 3 ? "caution" : "ok";
+  const has = id => seen.has(id);
+  const giftCardPattern = !trustedSender && has("lang-money") && has("lang-secret");
+  const level = (flags.some(f => f.w >= 4) || score >= 7 || giftCardPattern) ? "danger" : score >= 4 ? "caution" : "ok";
   return { level, score, flags, checked, text, fromDomain };
 }
 
@@ -399,7 +444,22 @@ const SAMPLES = [
     fromName: "FCPS Office of Cybersecurity", fromEmail: "cybersecurity@fcps.edu", replyTo: "",
     subject: "Cyber tip of the week: slow down on surprise requests",
     html: `<p>Hi everyone,</p><p>This week's tip: when an email surprises you, pause before you act. Look at the sender's full address and hover over links before you click.</p><p><a href="https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.fcps.edu%2Fabout-fcps%2Fsafety-security%2Fcybersecurity&data=05">Read more on the FCPS website</a></p><p>Office of Cybersecurity</p>`,
-    attachments: [], headers: "Authentication-Results: spf=pass smtp.mailfrom=fcps.edu; dkim=pass; dmarc=pass action=none" }
+    attachments: [], headers: "Authentication-Results: spf=pass smtp.mailfrom=fcps.edu; dkim=pass; dmarc=pass action=none" },
+  { label: "Store newsletter with tracked links (real)",
+    fromName: "Staples", fromEmail: "deals@email.staples.com", replyTo: "",
+    subject: "Last chance: 30% off classroom supplies",
+    html: `<p>Stock up before winter break.</p><p><a href="https://click.email.staples.com/?qs=8f2a91c">www.staples.com</a></p><p><a href="https://u4821.ct.sendgrid.net/ls/click?upn=Zx81kq">Shop now at staples.com</a></p><p><a href="https://www.staples.com/account/preferences">Manage your account</a> · <a href="https://click.email.staples.com/unsub?qs=1">Unsubscribe</a></p>`,
+    attachments: [], headers: "Authentication-Results: spf=pass smtp.mailfrom=email.staples.com; dkim=pass header.d=staples.com; dmarc=pass action=none" },
+  { label: "FCPS payroll: W-2 is ready (real)",
+    fromName: "FCPS Payroll Services", fromEmail: "payroll@fcps.edu", replyTo: "",
+    subject: "Your 2026 W-2 is now available",
+    html: `<p>Your 2026 W-2 is now available. Sign in to view it in UConnect.</p><p><a href="https://uconnect.fcps.edu/signin">UConnect</a></p>`,
+    attachments: [], headers: "Authentication-Results: spf=pass smtp.mailfrom=fcps.edu; dkim=pass header.d=fcps.edu; dmarc=pass action=none; compauth=pass reason=100" },
+  { label: "School news sent through ParentSquare (real)",
+    fromName: "Fairfax County Public Schools", fromEmail: "donotreply@parentsquare.com", replyTo: "principal.office@fcps.edu",
+    subject: "Winter concert reminder: Thursday at 7 pm",
+    html: `<p>Join us Thursday at 7 pm in the auditorium for the winter concert.</p><p><a href="https://www.parentsquare.com/feeds/48213">View in ParentSquare</a></p>`,
+    attachments: [], headers: "Authentication-Results: spf=pass smtp.mailfrom=parentsquare.com; dkim=pass header.d=parentsquare.com; dmarc=pass action=none" }
 ];
 function startDemo() {
   const box = document.getElementById("demo"), sel = document.getElementById("sample"), prev = document.getElementById("preview");
